@@ -2,7 +2,9 @@
 
 [[Home]] > CI/CD
 
-Three GitHub Actions workflows automate ADF validation, ADF deployment, and SQL schema deployment. All are in [`.github/workflows/`](https://github.com/sandersdHES/ADF_DataCycleProject/tree/main/.github/workflows).
+Two GitHub Actions workflows automate ADF validation and deployment. Both are in [`.github/workflows/`](https://github.com/sandersdHES/ADF_DataCycleProject/tree/main/.github/workflows).
+
+A third workflow — SQL schema + security deployment — is prepared but not yet active. See [SQL Deploy (future)](#sql-deploy-future) below.
 
 ---
 
@@ -11,7 +13,7 @@ Three GitHub Actions workflows automate ADF validation, ADF deployment, and SQL 
 | Workflow | File | Trigger | What it does |
 |---|---|---|---|
 | **Validate** | `validate.yml` | Pull request touching `adf/**` | Checks ADF source JSON consistency |
-| **Deploy ADF** | `deploy-adf.yml` | Push to `main` touching `adf/**` or `sql/**` | Two parallel jobs: deploy ADF + deploy SQL schema and security |
+| **Deploy ADF** | `deploy-adf.yml` | Push to `main` touching `adf/**` | Exports ARM from source JSON, deploys to `group3-df` |
 
 ---
 
@@ -25,20 +27,10 @@ Catches broken cross-references between pipelines, datasets, and linked services
 
 ## `deploy-adf.yml` — push to main
 
-Triggered when `adf/**` or `sql/**` files change on `main`. Contains **two parallel jobs** that both use the same `environment: prod` and OIDC identity.
-
-### Job 1 — `deploy` (ADF)
+Triggered when `adf/**` files change on `main`.
 
 1. **Export ARM** — `Azure/data-factory-export-action@v1.2.1` builds `ARMTemplateForFactory.json` from the source JSON in `adf/`. No `adf_publish` branch required.
 2. **Deploy** — `Azure/data-factory-deploy-action@v1.2.0` stops active triggers, deploys the linked-template master (SAS-staged), then restarts triggers.
-
-### Job 2 — `deploy-sql` (SQL schema and security)
-
-1. **Get SQL password** — `az keyvault secret show` retrieves `Admin-SQL-Password` from Key Vault using the OIDC token. The value is masked immediately (`::add-mask::`). No SQL credentials are stored in GitHub.
-2. **Deploy `deploy_schema.sql`** — `sqlcmd` with a 3-attempt retry loop (handles serverless DB resume, which can take up to 60 s).
-3. **Deploy `deploy_security.sql`** — `sqlcmd` with `-v SQL_USER_PASSWORD=...` so the one-time user-creation guard can use it if the user doesn't exist yet. On production where the user already exists, the `IF NOT EXISTS` block is skipped and the variable is unused.
-
-The two jobs run in parallel — neither depends on the other. A failure in one does not cancel the other.
 
 ---
 
@@ -54,7 +46,7 @@ An App Registration is an Azure AD tenant object — creating one requires the "
 
 The identity `gh-datacycle-oidc` lives in the same resource group as `group3-df` and carries:
 
-- **Contributor** role on the resource group (sufficient for ADF ARM deploys and Key Vault secret reads)
+- **Contributor** role on the resource group (sufficient for ADF ARM deploys)
 - A **federated credential** pinned to `repo:sandersdHES/ADF_DataCycleProject:environment:prod` — only GitHub Actions jobs running under the `prod` environment can request a token for it
 
 ### Create the UAMI (one-time setup)
@@ -109,13 +101,43 @@ Create under **Settings → Environments → New environment → `prod`**.
 | `AZURE_RESOURCE_GROUP` | Resource group containing `group3-df` |
 | `AZURE_ADF_NAME` | `group3-df` |
 
-No SQL credentials are stored in GitHub. The `deploy-sql` job retrieves `Admin-SQL-Password` from Key Vault at runtime using the OIDC token.
+No SQL credentials are stored in GitHub.
 
 ---
 
 ## Dependabot
 
 `.github/dependabot.yml` runs **weekly updates** for the GitHub Actions ecosystem, keeping `Azure/data-factory-*-action` pinned versions current.
+
+---
+
+## SQL Deploy (future)
+
+`infrastructure/future/workflows/deploy-sql.yml` is a ready-to-activate workflow that deploys `sql/deploy_schema.sql` then `sql/deploy_security.sql` to DevDB on every push to `main` that touches `sql/**`.
+
+It is **not yet in `.github/workflows/`** because the `gh-datacycle-oidc` UAMI still needs an explicit `Key Vault Secrets User` role assignment on the Key Vault (Key Vault uses a separate RBAC plane — `Contributor` on the resource group does not grant `getSecret`).
+
+### How to activate
+
+1. Grant the UAMI `Key Vault Secrets User` on the vault:
+
+```bash
+az role assignment create \
+  --assignee-object-id <UAMI_PRINCIPAL_ID> \
+  --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets User" \
+  --scope "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.KeyVault/vaults/DataCycleGroup3Keys"
+```
+
+2. Ensure the Azure SQL firewall allows GitHub Actions runner IPs, or enable **Allow Azure services** on the SQL server.
+
+3. Move the workflow file into place:
+
+```bash
+mv infrastructure/future/workflows/deploy-sql.yml .github/workflows/deploy-sql.yml
+```
+
+The workflow fetches `Admin-SQL-Password` from Key Vault at runtime via the OIDC token — no SQL credentials are stored in GitHub. The `deploy_schema.sql` step includes a 3-attempt retry loop to handle serverless DB resume (can take up to 60 s).
 
 ---
 
