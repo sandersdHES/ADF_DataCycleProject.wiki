@@ -49,6 +49,8 @@ The identity `gh-datacycle-oidc` lives in the same resource group as `group3-df`
 - **Contributor** role on the resource group (sufficient for ADF ARM deploys)
 - A **federated credential** pinned to `repo:sandersdHES/ADF_DataCycleProject:environment:prod` — only GitHub Actions jobs running under the `prod` environment can request a token for it
 
+The same UAMI is also registered inside ADF as a **credential object** (`adf/credential/gh-datacycle-oidc.json`), which allows ADF linked services to reference it explicitly. `LS_ADLS_Bronze` uses it for OAuth2/RBAC authentication to ADLS Gen2 — no account key needed.
+
 ### Create the UAMI (one-time setup)
 
 ```bash

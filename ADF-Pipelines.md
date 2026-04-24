@@ -89,7 +89,7 @@ Authentication uses `knime` user + `knimeappid` / `knimeappsecret` pulled from A
 |---|---|---|
 | `AzureDatabricks` | Databricks (interactive cluster) | Cluster `0223-115927-nvtos4a4` |
 | `LS_Databricks_Silver` | Databricks (job cluster) | PAT from Key Vault |
-| `LS_ADLS_Bronze` | Azure Data Lake Storage Gen2 | `adlsbellevuegrp3.dfs.core.windows.net` |
+| `LS_ADLS_Bronze` | Azure Data Lake Storage Gen2 | `adlsbellevuegrp3.dfs.core.windows.net` — UAMI `gh-datacycle-oidc` (OAuth2) |
 | `LS_DevDB_Gold` | Azure SQL | `sqlserver-bellevue-grp3.database.windows.net` / `DevDB` |
 | `LS_AKV` | Azure Key Vault | `DataCycleGroup3Keys` |
 | `LS_AzureFileShare_SAC` | Azure File Share | `sac-export-share` |
@@ -98,7 +98,7 @@ Authentication uses `knime` user + `knimeappid` / `knimeappsecret` pulled from A
 | `LS_Solarlogs_LocalServer` | File System (SHIR) | SMB share `Solarlogs` |
 | `LS_SFTP_LocalServer` | SFTP (SHIR) | SFTP server on `10.130.25.152` |
 
-All credentials are stored as ADF `encryptedCredential` blobs or Key Vault references — nothing sensitive is in git.
+`LS_ADLS_Bronze` authenticates via the `gh-datacycle-oidc` UAMI registered as an ADF credential object (`adf/credential/gh-datacycle-oidc.json`) — OAuth2/RBAC, no account key. All other credentials are stored as ADF `encryptedCredential` blobs or Key Vault references — nothing sensitive is in git.
 
 ---
 
