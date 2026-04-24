@@ -2,7 +2,12 @@
 
 [[Home]] > Data Warehouse Schema
 
-The Gold layer lives in **Azure SQL serverless Gen5** (`sqlserver-bellevue-grp3.database.windows.net` / database `DevDB`). The authoritative DDL is [`sql/deploy_schema.sql`](https://github.com/sandersdHES/ADF_DataCycleProject/blob/main/sql/deploy_schema.sql) — idempotent, safe to re-run at any time.
+The Gold layer lives in **Azure SQL serverless Gen5** (`sqlserver-bellevue-grp3.database.windows.net` / database `DevDB`). Two SQL files are deployed in order by CI on every push to `main`:
+
+| File | Purpose |
+|---|---|
+| [`sql/deploy_schema.sql`](https://github.com/sandersdHES/ADF_DataCycleProject/blob/main/sql/deploy_schema.sql) | Tables, views, stored procedure — idempotent structural DDL |
+| [`sql/deploy_security.sql`](https://github.com/sandersdHES/ADF_DataCycleProject/blob/main/sql/deploy_security.sql) | Roles, user, RLS, permissions — idempotent security DDL |
 
 ---
 
@@ -32,7 +37,7 @@ dim_measurement_type ─────┼── fact_weather_forecast
 dim_date ─────────────────┘
 
 dim_room ─────────────────┐
-dim_division ─────────────┼── fact_room_booking
+dim_division ─────────────┼── fact_room_booking  ← RLS filter applied
 dim_date ─────────────────┘
 
 dim_prediction_model ─────┐
@@ -40,6 +45,7 @@ dim_date ─────────────────┼── fact_energ
 dim_time ─────────────────┘
 
 ref_electricity_tariff     (SCD2 reference table)
+ref_user_division_access   (RLS mapping — Directors ↔ Divisions)
 ```
 
 ---
@@ -47,89 +53,75 @@ ref_electricity_tariff     (SCD2 reference table)
 ## Dimension tables
 
 ### `dim_date`
-Minimal shell — `DateKey INT (PK)`, `FullDate DATE`, `Year`, `Month`, `MonthName`, `Day`, `DayOfWeek`, `IsWeekend`. Populated separately (not by these notebooks).
+`DateKey INT (PK)` | `FullDate DATE` | `Year` | `Quarter` | `Month` | `MonthName` | `MonthShort` | `WeekOfYear` | `DayOfMonth` | `DayOfWeek` | `DayName` | `IsWeekend` | `IsSwissHoliday` | `HolidayName` | `Season` | `AcademicYear` | `AcademicSemester` | `IsAcademicDay`
+
+Populated separately (not by these notebooks).
 
 ### `dim_time`
-`TimeKey SMALLINT (PK)`, `Hour`, `Minute`, `TimeOfDay`. Populated separately.
+`TimeKey SMALLINT (PK)` | `TimeLabel NCHAR(5)` | `Hour` | `Minute` | `QuarterHourSlot` | `HalfHourSlot` | `HourSlot` | `TimePeriod` | `IsBusinessHour` | `IsLectureHour`
+
+Populated separately.
 
 ### `dim_inverter`
 `InverterKey INT IDENTITY (PK)` | `InverterID INT UNIQUE` | `InverterName` | `RatedPower_kWp` | `StringCount` | `RoofSection` | `InstallDate` | `IsActive`
 
-Auto-populated from Solar Silver on each run. New inverters are inserted automatically.
+Auto-populated from Solar Silver on each run.
 
 ### `dim_inverter_status`
 `StatusKey TINYINT IDENTITY (PK)` | `StatusCode INT UNIQUE` | `StatusLabel` | `StatusCategory` | `IsFailure` | `RequiresMaintenance`
 
-Seeded with sentinel `StatusCode = 99 (Unknown)` — used as fallback in `fact_solar_inverter` when a status code has no lookup match.
+Seeded with sentinel `StatusCode = 99 (Unknown)` — used as fallback in `fact_solar_inverter`.
 
-### `dim_weather_site`
-`SiteKey INT IDENTITY (PK)` | `SiteName NVARCHAR(255) UNIQUE`
-
-Guaranteed to contain `"Sierre"` (synthetic) on every run.
-
-### `dim_measurement_type`
-`MeasurementKey INT IDENTITY (PK)` | `MeasurementCode` | `MeasurementName` | `Unit`
-
-### `dim_division` / `dim_room`
-Both auto-populated from Bookings Silver. New divisions and rooms are inserted on detection.
-
-### `dim_prediction_model`
-`ModelKey INT IDENTITY (PK)` | `ModelCode NVARCHAR(50) UNIQUE` | `ModelName` | `ModelVersion` | `FeatureList` | `Notes`
-
-Populated from `config/ml_models_config.json`. Metadata (features, notes) is updated when KNIME reports changes.
+### `dim_weather_site` / `dim_measurement_type` / `dim_division` / `dim_room` / `dim_prediction_model`
+All auto-populated from Silver on each run. See [[Databricks Notebooks]] for the MERGE/INSERT patterns.
 
 ### `ref_electricity_tariff` (SCD2)
-`TariffKey INT IDENTITY (PK)` | `TariffCode` | `TariffValue_CHF_per_kWh` | `EffectiveFrom DATE` | `EffectiveTo DATE` | `IsCurrent BIT`
+`TariffKey INT IDENTITY (PK)` | `TariffName` | `PricePerKwh_CHF` | `EffectiveFrom DATE` | `EffectiveTo DATE` | `IsCurrent BIT`
 
-On tariff change: old row `EffectiveTo = today-1` + `IsCurrent = 0`; new row inserted with `EffectiveFrom = today` + `IsCurrent = 1`.
+On tariff change: old row `EffectiveTo = today-1`; new row inserted. See [[Known Limitations and Roadmap]] for the current triplicated-tariff issue.
 
-> ⚠️ The current tariff of **0.15 CHF/kWh** is also hard-coded in SQL computed columns and `config/electricity_tariff_config.json`. All three sources must be updated together. See [[Known Limitations and Roadmap]].
+### `ref_user_division_access` (RLS mapping)
+`LoginName NVARCHAR(100)` | `DivisionKey TINYINT` | `Role NVARCHAR(20)`
+
+**Populated manually.** One row per Director-level login + each `DivisionKey` they may access. Used by `fn_division_security` to filter `fact_room_booking` rows.
 
 ---
 
 ## Fact tables
 
-### `fact_solar_inverter`
-Grain: `(DateKey, TimeKey, InverterKey)`
-Columns: `DateKey`, `TimeKey`, `InverterKey`, `StatusKey`, `Pac_W`, `DaySumEnergy_Wh`, `ETotal_kWh`, `Temperature_C`
+| Table | Grain |
+|---|---|
+| `fact_solar_inverter` | `(DateKey, TimeKey, InverterKey)` |
+| `fact_solar_production` | `(DateKey, TimeKey)` |
+| `fact_energy_consumption` | `(DateKey, TimeKey)` |
+| `fact_environment` | `(DateKey, TimeKey)` |
+| `fact_weather_forecast` | `(DateKey, TimeKey, SiteKey, MeasurementKey, PredictionHorizon)` |
+| `fact_room_booking` | Surrogate `BookingKey IDENTITY (PK)`; natural uniqueness on `(DateKey, StartTimeKey, RoomKey, ReservationNo)` |
+| `fact_energy_prediction` | `(DateKey, TimeKey, ModelKey, PredictionRunDateKey)` |
 
-### `fact_solar_production`
-Grain: `(DateKey, TimeKey)`
-Columns: `DateKey`, `TimeKey`, `TotalPac_W`, `DeltaEnergy_Kwh`, **`RetailValue_CHF` (computed: `DeltaEnergy_Kwh × 0.15 PERSISTED`)**
-
-### `fact_energy_consumption`
-Grain: `(DateKey, TimeKey)`
-Columns: `DateKey`, `TimeKey`, `ConsumptionCounter`, `DeltaEnergy_Kwh`, **`CostCHF` (computed: `DeltaEnergy_Kwh × 0.15 PERSISTED`)**
-
-### `fact_environment`
-Grain: `(DateKey, TimeKey)`
-Columns: `DateKey`, `TimeKey`, `Temperature_C`, `Humidity_Pct`
-
-Built via FULL OUTER JOIN of temperature and humidity Silver tables — one row is kept even if only one sensor reported.
-
-### `fact_weather_forecast`
-Grain: `(DateKey, TimeKey, SiteKey, MeasurementKey, PredictionHorizon)`
-Columns: `DateKey`, `TimeKey`, `SiteKey`, `MeasurementKey`, `PredictionHorizon`, `ForecastValue`, `ForecastUnit`
-
-### `fact_room_booking`
-Grain: Surrogate `BookingKey IDENTITY (PK)`; natural uniqueness on `(DateKey, StartTimeKey, RoomKey, ReservationNo)`
-Columns: `BookingKey`, `DateKey`, `StartTimeKey`, `EndTimeKey`, `RoomKey`, `DivisionKey`, `ProfessorMasked`, `UserMasked`, `Subject`, `RecurrenceStart`, `RecurrenceEnd`, **`IsRecurring` (computed: `CASE WHEN RecurrenceStart IS NOT NULL THEN 1 ELSE 0 END PERSISTED`)**
-
-### `fact_energy_prediction`
-Grain: `(DateKey, TimeKey, ModelKey, PredictionRunDateKey)`
-Columns: `PredictionKey IDENTITY (PK)`, `DateKey`, `TimeKey`, `ModelKey`, `PredictionRunDateKey`, `PredictedValue`, `ActualValue` (backfilled by stored proc)
+**SQL-persisted computed columns (not in notebook INSERT lists):**
+- `fact_solar_production.RetailValue_CHF = DeltaEnergy_Kwh × 0.15`
+- `fact_energy_consumption.CostCHF = DeltaEnergy_Kwh × 0.15`
+- `fact_room_booking.IsRecurring = CASE WHEN RecurrenceStart IS NOT NULL THEN 1 ELSE 0 END`
 
 ---
 
 ## Analytical views
 
-Three views expose pre-joined analytics for Power BI / SAC:
-
+### SAC export views
 | View | Purpose |
 |---|---|
 | `vw_inverter_status_breakdown` | Daily inverter status distribution — `PctOfDayReadings` per status category |
 | `vw_inverter_performance` | Actual AC power vs. rated capacity per inverter per day |
-| `vw_prediction_accuracy` | MAPE of predicted vs. actual energy per model — populated as `sp_backfill_prediction_actuals` runs daily |
+| `vw_prediction_accuracy` | MAPE of predicted vs. actual energy per model over time |
+
+### Power BI dashboard views
+| View | Dashboard target |
+|---|---|
+| `vw_daily_energy_balance` | Home tab — production vs. consumption time-series, net balance, self-sufficiency ratio, CHF costs |
+| `vw_building_occupation` | Rooms tab — occupation % per room per academic day (denominator = 720 min teaching day) |
+| `vw_kpi_dashboard_home` | Home tab — all five KPI cards in one query (consumption CHF, temperature, panel failure rate, occupation, humidity) |
+| `vw_weather_vs_production` | Weather/Solar tab — irradiance forecast vs. actual PV output per 15-min slot |
 
 ---
 
@@ -137,8 +129,37 @@ Three views expose pre-joined analytics for Power BI / SAC:
 
 `dbo.sp_backfill_prediction_actuals @TargetDate DATE`
 
-Called by `ml_load_predictions.py` once per distinct `DateKey` in the prediction batch. Joins `fact_solar_production` and `fact_energy_consumption` actuals back onto `fact_energy_prediction` rows, enabling `vw_prediction_accuracy` to report MAPE for past predictions.
+Called by `ml_load_predictions.py` after each prediction load. Joins actuals from `fact_solar_production` and `fact_energy_consumption` back onto `fact_energy_prediction` rows, enabling `vw_prediction_accuracy` to track MAPE for past runs.
 
 ---
 
-*For how data flows into this schema, see [[Databricks Notebooks]]. For the ML prediction table specifically, see [[ML Lifecycle]].*
+## Security model
+
+Deployed by `sql/deploy_security.sql`. See [[Secrets and Configuration]] for credential details.
+
+### Roles
+
+| Role | Access | Excluded |
+|---|---|---|
+| `Director_Role` | All dims, all facts, all energy / booking / KPI views | — |
+| `Technician_Role` | Solar, prediction, weather dims / facts / views | `fact_room_booking`, room/division dims, building/KPI views (GDPR) |
+
+### Row-level security on `fact_room_booking`
+
+The `BookingDivisionFilter` security policy applies `fn_division_security([DivisionKey])` as a FILTER predicate on every SELECT from `fact_room_booking`.
+
+| Caller | Rows visible |
+|---|---|
+| `db_owner` | All |
+| `Technician_Role` member | All (but no GRANT SELECT on this table — effectively inaccessible) |
+| `Director_Role` member | Only `DivisionKey` values listed in `ref_user_division_access` for their login |
+
+Populate `ref_user_division_access` manually to grant Directors access to specific divisions.
+
+### SQL user
+
+`dev.admin.sql` — contained database user, member of `Technician_Role`. Password from Key Vault secret `Admin-SQL-Password`, never stored in git.
+
+---
+
+*For how data flows into this schema, see [[Databricks Notebooks]]. For the ML prediction table, see [[ML Lifecycle]].*
