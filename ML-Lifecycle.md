@@ -44,14 +44,27 @@ Training is done manually inside **KNIME Analytics Platform** — the models are
 
 ---
 
+## KNIME workflow source files
+
+The `.knwf` workflow files for all four REST deployments are version-controlled in [`knime/`](https://github.com/sandersdHES/ADF_DataCycleProject/tree/main/knime) in the main repository. This makes the KNIME Server fully reproducible from the repo: deploy each workflow via KNIME Analytics Platform and re-register it as a REST endpoint using the deployment IDs below.
+
+| Source file | REST deployment | Purpose |
+|---|---|---|
+| `knime/Data_Preparation.knwf` | `Data_Preparation` | Loads feature CSVs, prepares data for inference |
+| `knime/Model_Selection.knwf` | `Model_Selection` | Re-evaluates which model version is active |
+| `knime/REST_Interface_Solar.knwf` | `Solar predictor` | Runs `PV_PROD_V1` GBT inference |
+| `knime/REST_Interface_Cons.knwf` | `Consumption predictor` | Runs `CONS_V1` GBT inference |
+
+---
+
 ## KNIME REST deployments
 
-| Step | Deployment ID | Cadence | Purpose |
-|---|---|---|---|
-| `Data_Preparation` | `rest:e481f0fd-89ba-409a-aaa2-d8a648956949` | Every run | Loads feature CSVs and prepares data for inference |
-| `Model_Selection` | `rest:509f9c76-1fd3-444d-80a6-4df7848b1621` | **Mondays only** | Re-evaluates which model version to use as active |
-| `Consumption predictor` | `rest:348633fa-f10f-4a27-99de-11e1707190cb` | Every run | Runs `CONS_V1` inference, writes `consumption_predictions.csv` |
-| `Solar predictor` | `rest:eb96aa91-239b-4cf2-8c7e-a8a40516d4f3` | Every run | Runs `PV_PROD_V1` inference, writes `production_predictions.csv` |
+| Step | Deployment ID | Source workflow | Cadence | Purpose |
+|---|---|---|---|---|
+| `Data_Preparation` | `rest:e481f0fd-89ba-409a-aaa2-d8a648956949` | `Data_Preparation.knwf` | Every run | Loads feature CSVs and prepares data for inference |
+| `Model_Selection` | `rest:509f9c76-1fd3-444d-80a6-4df7848b1621` | `Model_Selection.knwf` | **Mondays only** | Re-evaluates which model version to use as active |
+| `Consumption predictor` | `rest:348633fa-f10f-4a27-99de-11e1707190cb` | `REST_Interface_Cons.knwf` | Every run | Runs `CONS_V1` inference, writes `consumption_predictions.csv` |
+| `Solar predictor` | `rest:eb96aa91-239b-4cf2-8c7e-a8a40516d4f3` | `REST_Interface_Solar.knwf` | Every run | Runs `PV_PROD_V1` inference, writes `production_predictions.csv` |
 
 The Consumption and Solar predictors run **in parallel** after `Data_Preparation` completes.
 

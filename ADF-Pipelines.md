@@ -70,14 +70,14 @@ This pattern ensures files are never re-ingested, even if the pipeline is re-run
 
 ## Run_Knime — KNIME REST deployments
 
-`Run_Knime` calls the KNIME Server via four HTTP Web activities:
+`Run_Knime` calls the KNIME Server via four HTTP Web activities. The `.knwf` source workflow for each deployment is version-controlled in [`knime/`](https://github.com/sandersdHES/ADF_DataCycleProject/tree/main/knime):
 
-| Step | KNIME Deployment ID | Cadence |
-|---|---|---|
-| `Data_Preparation` | `rest:e481f0fd-89ba-409a-aaa2-d8a648956949` | Every run |
-| `Model_Selection` | `rest:509f9c76-1fd3-444d-80a6-4df7848b1621` | **Mondays only** — conditional on `@pipeline().TriggerTime.DayOfWeek` |
-| `Consumption predictor` | `rest:348633fa-f10f-4a27-99de-11e1707190cb` | Every run (parallel with Solar) |
-| `Solar predictor` | `rest:eb96aa91-239b-4cf2-8c7e-a8a40516d4f3` | Every run (parallel with Consumption) |
+| Step | KNIME Deployment ID | Cadence | Source workflow |
+|---|---|---|---|
+| `Data_Preparation` | `rest:e481f0fd-89ba-409a-aaa2-d8a648956949` | Every run | `knime/Data_Preparation.knwf` |
+| `Model_Selection` | `rest:509f9c76-1fd3-444d-80a6-4df7848b1621` | **Mondays only** — conditional on `@pipeline().TriggerTime.DayOfWeek` | `knime/Model_Selection.knwf` |
+| `Consumption predictor` | `rest:348633fa-f10f-4a27-99de-11e1707190cb` | Every run (parallel with Solar) | `knime/REST_Interface_Cons.knwf` |
+| `Solar predictor` | `rest:eb96aa91-239b-4cf2-8c7e-a8a40516d4f3` | Every run (parallel with Consumption) | `knime/REST_Interface_Solar.knwf` |
 
 Authentication uses `knime` user + `knimeappid` / `knimeappsecret` pulled from Azure Key Vault.
 
