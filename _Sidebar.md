@@ -12,11 +12,15 @@
 
 **Data**
 - [[Data Warehouse Schema]]
+- [[Security and User Management]]
 - [[ML Lifecycle]]
 
 **Operations**
 - [[Operational Runbook]]
 - [[Secrets and Configuration]]
+
+**End users**
+- [[User Handbook — Room Occupancy|Room Occupancy Dashboard]]
 
 **Engineering**
 - [[CI-CD]]

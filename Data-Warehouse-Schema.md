@@ -16,6 +16,7 @@ The Gold layer lives in **Azure SQL serverless Gen5** (`sqlserver-bellevue-grp3.
 - **Integer surrogate keys for date and time.** `DateKey = yyyyMMdd` (INT); `TimeKey = hour × 60 + minute` (SMALLINT). Makes fact/dim joins cheap and partition-friendly.
 - **Computed columns are SQL-persisted**, not computed in Spark. Notebooks omit them from INSERT column lists and let the engine calculate them on write.
 - **No lineage columns.** Fact tables are append-only with no `LoadBatchId` or `IngestedAt`. Watermark re-runs are safe but audit trails rely only on DB timestamps.
+- **All Gold column names are English.** The Silver layer mirrors the French source CSV (e.g. `Remarque`, `Périodicité`); the Databricks Silver→Gold notebook maps them to English at the Gold boundary (`Remark`, `Periodicity`, etc.).
 
 ---
 
@@ -45,7 +46,7 @@ dim_date ─────────────────┼── fact_energ
 dim_time ─────────────────┘
 
 ref_electricity_tariff     (SCD2 reference table)
-ref_user_division_access   (RLS mapping — Directors ↔ Divisions)
+ref_user_division_access   (RLS mapping — Directors / Teachers ↔ Divisions)
 ```
 
 ---
@@ -81,9 +82,9 @@ All auto-populated from Silver on each run. See [[Databricks Notebooks]] for the
 On tariff change: old row `EffectiveTo = today-1`; new row inserted. See [[Known Limitations and Roadmap]] for the current triplicated-tariff issue.
 
 ### `ref_user_division_access` (RLS mapping)
-`LoginName NVARCHAR(100)` | `DivisionKey TINYINT` | `Role NVARCHAR(20)`
+`LoginName NVARCHAR(100)` | `DivisionKey TINYINT` | `Role NVARCHAR(20)` (`'Director'` or `'Teacher'`)
 
-**Populated manually.** One row per Director-level login + each `DivisionKey` they may access. Used by `fn_division_security` to filter `fact_room_booking` rows.
+**Populated by `sql/provision_user.sql`** — one row per Director or Teacher login + each `DivisionKey` they may access. Used by `fn_division_security` to filter `fact_room_booking` rows. See [[Security and User Management]].
 
 ---
 
@@ -135,31 +136,15 @@ Called by `ml_load_predictions.py` after each prediction load. Joins actuals fro
 
 ## Security model
 
-Deployed by `sql/deploy_security.sql`. See [[Secrets and Configuration]] for credential details.
+Roles, RLS, and per-user provisioning are documented on a dedicated page: **[[Security and User Management]]**.
 
-### Roles
+Quick summary:
+- Three database roles: `Director_Role`, `Teacher_Role`, `Technician_Role`.
+- Row-level security on `fact_room_booking` via `fn_division_security` + `ref_user_division_access`.
+- New users are added with the idempotent `sql/provision_user.sql` script.
 
-| Role | Access | Excluded |
-|---|---|---|
-| `Director_Role` | All dims, all facts, all energy / booking / KPI views | — |
-| `Technician_Role` | Solar, prediction, weather dims / facts / views | `fact_room_booking`, room/division dims, building/KPI views (GDPR) |
-
-### Row-level security on `fact_room_booking`
-
-The `BookingDivisionFilter` security policy applies `fn_division_security([DivisionKey])` as a FILTER predicate on every SELECT from `fact_room_booking`.
-
-| Caller | Rows visible |
-|---|---|
-| `db_owner` | All |
-| `Technician_Role` member | All (but no GRANT SELECT on this table — effectively inaccessible) |
-| `Director_Role` member | Only `DivisionKey` values listed in `ref_user_division_access` for their login |
-
-Populate `ref_user_division_access` manually to grant Directors access to specific divisions.
-
-### SQL user
-
-`dev.admin.sql` — contained database user, member of `Technician_Role`. Password from Key Vault secret `Admin-SQL-Password`, never stored in git.
+The base contained user `dev.admin.sql` (member of `Technician_Role`, password from Key Vault) is used by CI and admin tasks — see [[Secrets and Configuration]].
 
 ---
 
-*For how data flows into this schema, see [[Databricks Notebooks]]. For the ML prediction table, see [[ML Lifecycle]].*
+*For how data flows into this schema, see [[Databricks Notebooks]]. For the ML prediction table, see [[ML Lifecycle]]. For roles and user provisioning, see [[Security and User Management]].*

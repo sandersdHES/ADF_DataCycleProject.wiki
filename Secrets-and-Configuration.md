@@ -77,6 +77,6 @@ Neither pattern stores credentials in git.
 
 ## SQL security objects
 
-Roles, user, and RLS are deployed from `sql/deploy_security.sql`. See [[Data Warehouse Schema]] for the full security model.
+Roles, the base contained user, and RLS are deployed from `sql/deploy_security.sql`. Per-person users are added with `sql/provision_user.sql`. See **[[Security and User Management]]** for the full model.
 
-The `ref_user_division_access` table (Director ↔ DivisionKey mapping for RLS) is **not populated by CI** — it must be maintained manually as Directors are onboarded.
+The `ref_user_division_access` table (Director / Teacher ↔ DivisionKey mapping for RLS) is **not populated by CI**. The `provision_user.sql` script writes one row each time a Director or Teacher is onboarded — administrators run it per person, outside the CI pipeline. Initial passwords passed to that script are not stored in git or Key Vault; communicate them out-of-band and rotate via `ALTER USER … WITH PASSWORD` after first login.

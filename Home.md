@@ -29,11 +29,13 @@ A daily data pipeline that ingests building-energy, solar-production, meteorolog
 | [[ADF Pipelines]] | Pipeline catalog, orchestration tree, linked services |
 | [[Databricks Notebooks]] | Per-notebook reference — inputs, outputs, key logic |
 | [[Data Warehouse Schema]] | Gold SQL schema, fact grains, computed columns, views |
+| [[Security and User Management]] | Roles, RLS, per-user provisioning (Teacher / Director / Technician) |
 | [[ML Lifecycle]] | KNIME integration, model details, daily prediction cycle |
 | [[CI-CD]] | GitHub Actions workflows, OIDC / UAMI setup, secrets |
 | [[Secrets and Configuration]] | Key Vault inventory, ADLS config files |
 | [[Operational Runbook]] | Day-to-day ops, alert triage, on-call reference |
 | [[Infrastructure and IaC]] | Bicep modules, full-rebuild path |
+| [[User Handbook — Room Occupancy]] | End-user guide for the Room Occupancy & Utilization dashboard |
 | [[Known Limitations and Roadmap]] | Current gaps, housekeeping backlog, roadmap |
 
 ---
