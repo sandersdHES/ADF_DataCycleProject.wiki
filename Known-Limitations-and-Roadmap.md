@@ -32,6 +32,26 @@
 
 ---
 
+### `weather_future_forecasts` Silver table contains historical data (not future forecasts)
+
+In `silver_transformation.py`, `df_futureweather_raw` is read from `bronze/future_forecasts/` but **never processed**. `df_sierre` (the historical Sierre average) is written to `silver/weather_future_forecasts/` instead. The two Silver tables currently contain identical data.
+
+**Impact:** Downstream ML features that should draw on forward-looking weather forecasts receive the same historical data as `silver/weather_forecasts/`. The future forecast data stored in Bronze is not being used.
+
+**Fix:** Apply the same Sierre-synthesis logic to `df_futureweather_raw` before writing to `silver/weather_future_forecasts/`. Also wire `PL_Bronze_MeteoFuture` into the daily cycle (see below).
+
+---
+
+### Booking column rename is positional
+
+`silver_transformation.py` renames the duplicate `Date de début` / `Date de fin` header pairs based on the numeric suffix Spark auto-appends (e.g. `Date de début3`, `Date de début11`). If the source CSV column order ever changes, the rename silently produces wrong column names with no pipeline error.
+
+**Impact:** Room bookings could be loaded with swapped start/end dates or incorrect recurrence windows — undetectable until a downstream consumer notices stale-looking data.
+
+**Fix:** Parse by explicit positional index or add a header validation step that errors out if expected column names are absent.
+
+---
+
 ### Tariff is triplicated
 
 The electricity tariff of `0.15 CHF/kWh` lives in three places:
@@ -72,20 +92,24 @@ The DDL creates shells for both tables but does not populate them. Fact table jo
 ## Housekeeping backlog (from `docs/TODO.md`)
 
 - [ ] Delete `adf/publish_config.json`
+- [ ] Fix `weather_future_forecasts` Silver: process `df_futureweather_raw` instead of writing `df_sierre`
+- [ ] Fix booking column rename to be index-based rather than suffix-based
 - [ ] Decide on tariff consolidation (SQL computed columns vs. `ref_electricity_tariff` vs. JSON config)
 - [ ] Wire `PL_Bronze_MeteoFuture` into `PL_Ingest_Bronze`
 - [ ] Transfer Azure subscription billing ownership to the company account
 - [ ] Verify triggers `TRG_Daily_0715` and `TRG_Daily_0930` are `Started` after next deploy
+- [ ] Extend KNIME training window beyond the 2023-Q1 period
 
 ---
 
 ## Roadmap ideas
 
+- **Fix future-forecast Silver bug** — correct `df_futureweather_raw` processing; wire `PL_Bronze_MeteoFuture` daily
 - **Consolidate tariff source of truth** — use `ref_electricity_tariff` as the single source; replace SQL computed columns with view-based pricing joins
 - **Add `LoadBatchId` to facts** — improve audit trail and re-run observability
 - **Populate `dim_date` / `dim_time` in CI** — remove the manual post-deploy step
 - **Parameterise notebook paths** — replace absolute `/Repos/<user>/...` paths with an ADF pipeline parameter or global parameter; `deploy_databricks.sh` already passes `DATABRICKS_USER` which could feed this
-- **Wire `PL_Bronze_MeteoFuture`** — complete the future-forecast ingestion cycle
+- **Expand ML training window** — both GBT models are trained on a fixed 2023-Q1 window; accuracy degrades as seasonal patterns shift
 - **Activate the full IaC path** — move `infrastructure/future/workflows/` into `.github/workflows/` for a fully reproducible environment
 
 ---

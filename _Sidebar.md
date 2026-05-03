@@ -4,27 +4,37 @@
 
 ---
 
-**Pipeline**
+**Getting started**
+- [[Onboarding]]
+
+**Architecture & Data**
 - [[Architecture Overview]]
 - [[Data Sources]]
+
+**Pipeline reference**
 - [[ADF Pipelines]]
 - [[Databricks Notebooks]]
 
-**Data**
+**Gold layer**
 - [[Data Warehouse Schema]]
 - [[Security and User Management]]
+
+**ML & Forecasting**
 - [[ML Lifecycle]]
 
 **Operations**
-- [[Operational Runbook]]
-- [[Secrets and Configuration]]
-
-**End users**
-- [[User Handbook — Room Occupancy|Room Occupancy Dashboard]]
-
-**Engineering**
 - [[CI-CD]]
+- [[Secrets and Configuration]]
+- [[Operational Runbook]]
 - [[Infrastructure and IaC]]
+
+**User guides**
+- [[User Handbook — Solar Dashboard]]
+- [[User Handbook — Room Occupancy]]
+- [[User Handbook — SAC Dashboard]]
+
+**Compliance & Status**
+- [[Data Privacy & GDPR]]
 - [[Known Limitations and Roadmap]]
 
 ---
