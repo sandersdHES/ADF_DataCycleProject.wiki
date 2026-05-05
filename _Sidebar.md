@@ -32,6 +32,7 @@
 - [[User Handbook — Solar Dashboard]]
 - [[User Handbook — Room Occupancy]]
 - [[User Handbook — SAC Dashboard]]
+- [[User Handbook — Energy & Financial]]
 
 **Compliance & Status**
 - [[Data Privacy & GDPR]]

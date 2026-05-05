@@ -64,6 +64,7 @@ Two daily triggers drive the cycle:
 | [[User Handbook — Solar Dashboard]] | End-user guide for the Solar Inverter Operations & Performance dashboard |
 | [[User Handbook — Room Occupancy]] | End-user guide for the Room Occupancy & Utilization dashboard |
 | [[User Handbook — SAC Dashboard]] | End-user guide for the SAP Analytics Cloud Solar Panel Overview dashboard |
+| [[User Handbook — Energy & Financial]] | End-user guide for the Energy & Financial Overview Power BI dashboard |
 | [[Data Privacy & GDPR]] | GDPR compliance, SHA-256 anonymization, legal basis |
 | [[Known Limitations and Roadmap]] | Current gaps, housekeeping backlog, roadmap |
 
