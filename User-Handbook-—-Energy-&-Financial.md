@@ -87,31 +87,51 @@ Splits the financial picture into three segments showing where money was saved a
 
 | Colour | Segment | Measure | Source folder |
 |---|---|---|---|
-| 🟢 Green | **Savings** — CHF value of solar energy used instead of grid | `Cost Saved on Production CHF` | `_Measures → Energy & Financial` |
+| 🟢 Green | **Savings** — CHF value of solar energy used directly instead of grid | `Cost Saved on Production CHF` | `_Measures → Energy & Financial` |
 | 🔴 Red | **Grid cost** — CHF spent purchasing energy from the grid | `Grid Purchase Cost CHF` | `_Measures → Energy & Financial` |
-| 🟠 Orange | **Tariff reference** — 0.25 CHF/kWh reference rate | `Tariff CHF per kWh` | `_Measures → Shared / Global` |
+
+> **Tooltip:** Hovering over either segment also shows `Tariff CHF per kWh` (from `_Measures → Shared / Global`) — the electricity rate used in both calculations.
 
 In an ideal scenario the green segment dominates. If red dominates, the building is purchasing more energy than it is saving — which reflects the current data and accurate consumption readings.
 
 ---
 
-## 5. Consumption Pattern by Time of Day (Area Chart)
+## 5. Energy Pattern by Time of Day (Area Chart)
 
-Shows how energy consumption is distributed across the 24 hours of the day. **This chart is not affected by the Date Range filter** — it aggregates across all available data.
+The area chart shows how both energy consumption and solar production are distributed across the hours of the day. **This chart is not affected by the Date Range filter** — it aggregates across all available data.
 
 ![Consumption by Time of Day area chart](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/energy-financial/consumption-by-hour.png)
 
-- **X-axis:** `Hour` from `dim_time`
-- **Y-axis:** `DeltaEnergy_Kwh` from `fact_energy_consumption`
+| Series | Field | Source |
+|---|---|---|
+| Consumption | `DeltaEnergy_Kwh` | `fact_energy_consumption` |
+| Production | `DeltaEnergy_Kwh` | `fact_solar_production` |
+| X-axis | `Hour` | `dim_time` |
 
 | Pattern | Meaning |
 |---|---|
-| Rise from ~5h–6h | Building becomes active |
+| Rise from ~5h–6h | Building becomes active in the morning |
 | Peak around 9–10h | Busiest hours of operation |
-| Gradual decline through afternoon | Reduced activity |
-| Near-zero from 0h–5h | Building mostly inactive overnight |
+| Gradual decrease afternoon | Reduced activity through the day |
+| Near-zero from 0h–5h | Building mostly inactive at night |
+| Production peak mid-day | Solar generation peaks when irradiance is highest (typically 10h–14h) |
 
-> **Operational insight:** If the peak shifts to an unusual hour or a secondary spike appears mid-day, equipment may be running outside normal schedules. Cross-reference with the bar chart and the Date Range filter to identify the specific day.
+> **Operational insight:** If the consumption peak shifts to an unusual hour or a secondary spike appears mid-day, this may indicate equipment running outside normal schedules or an automated system activating unexpectedly. Cross-reference with the bar chart and the Date Range filter to identify the specific day.
+
+---
+
+## 6. ML Prediction Comparison
+
+Two additional card visuals at the bottom right compare the ML model's forecasts against actual measured values for the selected period.
+
+| Card | Measure | What it shows |
+|---|---|---|
+| **Actual Consumption kWh** | `Actual Consumption kWh` | Total consumption recorded by the meter |
+| **Predicted Consumption kWh** | `Predicted Consumption kWh` | KNIME GBT model's forecasted consumption |
+| **Actual Production kWh** | `Actual Production kWh` | Total solar production recorded by inverters |
+| **Predicted Production kWh** | `Predicted Production kWh` | KNIME GBT model's forecasted production |
+
+> **Note:** These cards draw from the `fact_energy_prediction` table, which is populated by the ML pipeline. If no prediction run exists for the selected date range, the cards will be blank.
 
 ---
 

@@ -11,7 +11,9 @@ Target audience: Technicians (daily monitoring), Directors (performance review).
 
 The dashboard provides real-time visibility into the operational health and energy performance of the five solar inverters at the Bellevue building. It draws from sensor readings captured every 5 minutes (288 readings per inverter per day) and is refreshed automatically each morning by ~07:30 after the data pipeline completes.
 
-The data arrives through the pipeline as `sacexport/sac_inverter_combined.csv`, which pre-computes performance ratios, failure counts, and status distributions — no additional transformation is needed in SAC.
+The data arrives through the pipeline as `sac-export-share/sac_inverter_combined.csv`, which pre-computes performance ratios, failure counts, and status distributions — no additional transformation is needed in SAC.
+
+![Dashboard](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/dashboard.png)
 
 ---
 
@@ -30,6 +32,8 @@ The data arrives through the pipeline as `sacexport/sac_inverter_combined.csv`, 
 
 Three filters at the top control all charts simultaneously.
 
+![Filters](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/filters.png)
+
 | Filter | Default | What it does |
 |---|---|---|
 | **Date Range** (`FullDate`) | Feb 2023 – Apr 2023 | Restricts all charts to the selected date window |
@@ -44,11 +48,13 @@ Three filters at the top control all charts simultaneously.
 
 The four cards give an instant summary of the selected period.
 
+![KPI Cards](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/kpis.png)
+
 | KPI Card | Example | What it means |
 |---|---|---|
 | **Number of Failings** | 2,897 | Total 5-minute readings recorded in `Error` state across all inverters in the period. High = repeated or sustained faults. |
 | **Overall Failure Rate** | 3.60% | `Error readings ÷ total readings × 100`. Rates above **5%** warrant investigation. |
-| **Average Performance Ratio** | 37.95% | Daily inverter efficiency including days with zero production (nights, standby). Higher = more solar energy converted. Colour: 🟢 ≥ 85% · 🟠 75–84% · 🔴 < 75%. |
+| **Average Performance Ratio** | 37.95% | Daily inverter efficiency including days with zero production (nights, standby). Higher = more solar energy converted. |
 | **Days with Failures** | 80 | Calendar days on which at least one inverter recorded a fault. |
 
 ---
@@ -59,8 +65,10 @@ The four cards give an instant summary of the selected period.
 
 Daily count of fault readings across the whole fleet. Each point = total 5-minute fault slots for that day.
 
+![Errors Over the Days](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/errors_over_days.png)
+
 - **A spike** → sustained or repeated faults on that day — cross-reference with the inverter breakdown.
-- **A sudden drop to near-zero** → fault cleared or resolved.
+- **A sudden drop to near-zero** → fault cleared or resolved (e.g., around 14 March 2023).
 - Use **Date Range** to zoom into a specific incident window.
 
 ---
@@ -68,6 +76,8 @@ Daily count of fault readings across the whole fleet. Each point = total 5-minut
 ### 5.2 Number of Errors per Inverter (Horizontal Bar Chart)
 
 Cumulative fault reading count per inverter over the selected period, sorted highest to lowest.
+
+![Number of Errors per Inverter](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/nb_errors.png)
 
 | Inverter | Fault readings (Feb–Apr 2023) | Interpretation |
 |---|---|---|
@@ -83,6 +93,8 @@ Cumulative fault reading count per inverter over the selected period, sorted hig
 
 Each bar is one inverter. Shows how daily reading time was split across the four status categories — a **health profile at a glance**.
 
+![Overall Inverter Status](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/overall_status.png)
+
 | Status | Colour | Meaning |
 |---|---|---|
 | **OK** | Orange | Standby — healthy but not producing (typical at night or on overcast days) |
@@ -97,6 +109,8 @@ Each bar is one inverter. Shows how daily reading time was split across the four
 ### 5.4 Average Performance Ratio per Inverter (Horizontal Bar)
 
 Average daily efficiency per inverter, including all days (even zero-production days).
+
+![Average Performance Ratio per Inverter](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/performance_ratio.png)
 
 | Colour | Threshold | Status |
 |---|---|---|
@@ -152,22 +166,25 @@ The pipeline runs automatically each morning. The final import step must be done
 
 ### Step 1 — Download the CSV from Azure Storage Explorer *(install once)*
 
-1. Download Azure Storage Explorer from [azure.microsoft.com/products/storage/storage-explorer](https://azure.microsoft.com/products/storage/storage-explorer).
-2. Sign in with your HES-SO credentials.
-3. Navigate to **Storage Accounts → adlsbellevuegrp3 → Blob Containers → sacexport**.
+1. Download Azure Storage Explorer from [azure.microsoft.com/en-us/products/storage/storage-explorer](https://azure.microsoft.com/en-us/products/storage/storage-explorer) and install it.
+2. Sign in with your HES-SO credentials (click the plug icon → **Subscription** → authenticate in browser).
+3. Navigate to **Storage Accounts → adlsbellevuegrp3 → File Shares → sac-export-share**.
 4. Locate `sac_inverter_combined.csv`, confirm the **Last Modified** date is today (after 07:30).
-5. Right-click → **Download** → save as `sac_inverter_combined.csv`.
+5. Right-click → **Download** → save locally as `sac_inverter_combined.csv` (do not rename).
 
-> If you cannot see the `sacexport` container, contact your data engineer to confirm your account is in `GRP_Bellevue_SAC_Analysts`.
+![Azure Storage Explorer](https://raw.githubusercontent.com/sandersdHES/ADF_DataCycleProject/main/docs/assets/SAC/storage_explorer.png)
+
+> If you cannot see the `sac-export-share` fileshare or receive an authorisation error, contact your data engineer to confirm your account has been added to the `GRP_Bellevue_SAC_Analysts` access group.
 
 ### Step 2 — Import into the SAC model
 
-1. Log in to SAC with HES-SO credentials.
-2. Click **Files** → open the model **Bellevue_InverterFailure_Model** in the Modeler.
-3. Click **Data Management** → **Draft Sources** → import icon (↓ arrow) → **Upload a file** → select the downloaded CSV.
-4. Verify column mapping is correct, then click **Import**.
-5. Click **Finalize / Publish** to push draft data into the live model.
-6. Open **Stories → Bellevue – Solar Panel Overview** and confirm the date range includes the most recent days.
+1. Log in to SAC with your HES-SO credentials.
+2. In the left navigation panel, click **Modeller**. Locate and open the model named **SolarPanel_Model**.
+3. Click **Data Management** in the top toolbar → **Data Integration** tab → **Draft Sources** section.
+4. Click the import icon (↓ arrow, top right of the section) → **Upload a file** → select the downloaded `sac_inverter_combined.csv`.
+5. Verify column mapping is correct (automatic after the first run), then click **Import**.
+6. Click **Finalize / Publish** to push draft data into the live model.
+7. Open **Stories → Bellevue – Solar Panel Overview** and confirm the date range includes the most recent days.
 
 > **If data appears outdated** (most recent date > 2 days old): contact your data engineer to verify the pipeline ran successfully.
 
